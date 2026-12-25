@@ -5,8 +5,8 @@
 // bootloader cannot overwrite itself.
 
 #include <libopencm3/stm32/flash.h>
-#include "board.h"
 #include "flash.h"
+#include "memory_map.h"
 
 #define PAGE_SIZE 2048u
 

@@ -6,19 +6,20 @@
 #pragma once
 
 #include <cstdint>
-#include "common/board.hpp"
+#include "platform/gpio.hpp"
 
 namespace drivers {
 
-    template <typename Board>
+    template <typename PinA, typename PinB>
     class QuadEncoder {
         public:
             void init() {
                 using namespace platform;
 
-                enable_port_clock(Board::EncA::port);
-                Board::EncA::setup_input_pullup();
-                Board::EncB::setup_input_pullup();
+                enable_port_clock(PinA::port);
+                enable_port_clock(PinB::port);
+                PinA::setup_input_pullup();
+                PinB::setup_input_pullup();
                 last_  = phase();
                 accum_ = 0;
                 ticks_ = 0;
@@ -55,7 +56,7 @@ namespace drivers {
 
         private:
             static uint8_t phase() {
-                return (Board::EncA::read() ? 1 : 0) | (Board::EncB::read() ? 2 : 0);
+                return (PinA::read() ? 1 : 0) | (PinB::read() ? 2 : 0);
             }
 
             void emit(int8_t step) {

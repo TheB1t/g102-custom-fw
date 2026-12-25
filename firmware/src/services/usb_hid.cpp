@@ -1,8 +1,6 @@
 // Copyright (c) 2026 TheB1t
 // SPDX-License-Identifier: MIT
 
-#include <cstring>
-#include <libopencm3/stm32/rcc.h>
 #include <libopencm3/usb/usbd.h>
 #include <libopencm3/usb/hid.h>
 
@@ -23,8 +21,8 @@ namespace services {
             .bDeviceSubClass    = 0,
             .bDeviceProtocol    = 0,
             .bMaxPacketSize0    = 64,
-            .idVendor           = 0x046d,
-            .idProduct          = 0xc092,
+            .idVendor           = 0,    // init() sets these two
+            .idProduct          = 0,
             .bcdDevice          = 0x0100,
             .iManufacturer      = 1,
             .iProduct           = 2,
@@ -121,12 +119,6 @@ namespace services {
             .bMaxPower           = 50,     // 100 mA
             .interface           = ifaces,
         };
-
-        const char* strings[] = {
-            "Logitech",
-            "G102/G203 LIGHTSYNC Gaming Mouse (CF)",
-            "G102CFW0001",
-        };
     } // namespace
 
     UsbHidMouse* UsbHidMouse::instance_ = nullptr;
@@ -159,12 +151,15 @@ namespace services {
             instance_->configured_ = true;
     }
 
-    void UsbHidMouse::init() {
+    void UsbHidMouse::init(const UsbIdentity& identity) {
         instance_ = this;
+        dev_desc_           = dev_desc;
+        dev_desc_.idVendor  = identity.vid;
+        dev_desc_.idProduct = identity.pid;
         usbd_ = usbd_init(
             &st_usbfs_v2_usb_driver,
-            &dev_desc, &cfg_desc,
-            strings, 3,
+            &dev_desc_, &cfg_desc,
+            identity.strings, 3,
             ctrl_buf_, sizeof(ctrl_buf_));
 
         usbd_register_set_config_callback(usbd_, &UsbHidMouse::set_config_thunk);

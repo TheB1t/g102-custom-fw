@@ -1,21 +1,29 @@
 // Copyright (c) 2026 TheB1t
 // SPDX-License-Identifier: MIT
 
-// Flash access for persistent settings. Only the settings pages can be written.
+// Writes to the internal flash.
 #pragma once
 
 #include <cstdint>
-#include <cstddef>
 
 namespace platform::flash {
 
     constexpr uint32_t kPageSize = 2048u;
 
-    // Both return false on a flash error or if the range is not allowed.
-    // addr must be page aligned for erase_page() and half-word aligned for program().
-    bool erase_page(uint32_t addr);
-    bool program(uint32_t addr, const uint8_t* data, uint32_t len);
+    // Range that can be erased and written. Everything outside is refused.
+    // Both operations return false if they are refused or if the flash reports an error.
+    struct Region {
+        uint32_t base;
+        uint32_t size;
 
-    // The settings pages come from firmware/link.ld.
-    bool is_settings_range(uint32_t addr, uint32_t len);
+        bool contains(uint32_t addr, uint32_t len) const {
+            return addr >= base && len <= size && addr - base <= size - len;
+        }
+
+        // addr must be page aligned.
+        bool erase_page(uint32_t addr) const;
+
+        // addr must be half-word aligned.
+        bool program(uint32_t addr, const uint8_t* data, uint32_t len) const;
+    };
 } // namespace platform::flash

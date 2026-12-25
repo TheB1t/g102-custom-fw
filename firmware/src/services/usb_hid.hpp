@@ -10,9 +10,16 @@
 
 namespace services {
 
+    struct UsbIdentity {
+        uint16_t    vid;
+        uint16_t    pid;
+        const char* strings[3];   // manufacturer, product, serial number
+    };
+
     class UsbHidMouse {
         public:
-            void init();
+            // identity must outlive this object.
+            void init(const UsbIdentity& identity);
             void poll();
 
             // Does nothing until the host has configured the device.
@@ -30,6 +37,7 @@ namespace services {
                 void (**complete)(usbd_device*, struct usb_setup_data*));
 
             usbd_device* usbd_ = nullptr;
+            usb_device_descriptor dev_desc_{};
             uint8_t      ctrl_buf_[128]{};
             volatile bool configured_ = false;
     };

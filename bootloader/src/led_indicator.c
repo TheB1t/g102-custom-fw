@@ -3,13 +3,14 @@
 
 // DFU mode indicator: the red channels of the three LEDs fade one into another.
 
+#include <stdint.h>
 #include <libopencm3/cm3/systick.h>
 #include <libopencm3/stm32/rcc.h>
 #include <libopencm3/stm32/gpio.h>
 #include "board.h"
 #include "led_indicator.h"
 
-volatile uint32_t tick_ms = 0;
+static volatile uint32_t tick_ms = 0;
 
 void sys_tick_handler(void) {
     tick_ms++;

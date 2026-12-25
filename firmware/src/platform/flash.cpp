@@ -4,24 +4,10 @@
 #include <libopencm3/stm32/flash.h>
 #include "platform/flash.hpp"
 
-extern "C" {
-    extern uint32_t _settings_page_a;
-    extern uint32_t _settings_page_b;
-    extern uint32_t _settings_page_sz;
-}
-
 namespace platform::flash {
 
-    static uint32_t settings_base() { return reinterpret_cast<uint32_t>(&_settings_page_a); }
-    static uint32_t settings_end()  { return reinterpret_cast<uint32_t>(&_settings_page_b)
-                                           + reinterpret_cast<uint32_t>(&_settings_page_sz); }
-
-    bool is_settings_range(uint32_t addr, uint32_t len) {
-        return addr >= settings_base() && (addr + len) <= settings_end();
-    }
-
-    bool erase_page(uint32_t addr) {
-        if (!is_settings_range(addr, kPageSize))
+    bool Region::erase_page(uint32_t addr) const {
+        if (!contains(addr, kPageSize))
             return false;
         if (addr & (kPageSize - 1u))
             return false;
@@ -33,8 +19,8 @@ namespace platform::flash {
         return ok;
     }
 
-    bool program(uint32_t addr, const uint8_t* data, uint32_t len) {
-        if (!is_settings_range(addr, len))
+    bool Region::program(uint32_t addr, const uint8_t* data, uint32_t len) const {
+        if (!contains(addr, len))
             return false;
         if (addr & 1u)
             return false;

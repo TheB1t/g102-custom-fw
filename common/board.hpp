@@ -6,21 +6,15 @@
 #pragma once
 
 #include <cstdint>
+#include <libopencm3/cm3/nvic.h>
 #include <libopencm3/stm32/gpio.h>
+#include <libopencm3/stm32/rcc.h>
+#include <libopencm3/stm32/spi.h>
+#include <libopencm3/stm32/timer.h>
 #include "platform/gpio.hpp"
+#include "platform/timer.hpp"
 
 namespace board {
-
-    // The firmware leaves this value in the last word of SRAM to ask for DFU.
-    // It survives a soft reset.
-    constexpr uint32_t BOOT_MAGIC      = 0xB007F00Du;
-    inline volatile uint32_t& boot_magic_slot() {
-        return *reinterpret_cast<volatile uint32_t*>(0x20003FFCu);
-    }
-
-    constexpr uint32_t FLASH_BOOTLOADER_BASE = 0x08000000u;
-    constexpr uint32_t FLASH_FIRMWARE_BASE   = 0x08004000u;
-    constexpr uint32_t FLASH_FIRMWARE_END    = 0x08020000u;
 
     struct G102 {
         // Buttons, active low
@@ -35,12 +29,18 @@ namespace board {
         using EncA      = platform::Pin<GPIOA, GPIO8>;
         using EncB      = platform::Pin<GPIOA, GPIO9>;
 
-        // "1855" sensor on SPI1. CS is a plain GPIO.
-        using SensorCs   = platform::Pin<GPIOA, GPIO15>;
-        using SensorSck  = platform::Pin<GPIOB, GPIO3>;
-        using SensorMiso = platform::Pin<GPIOB, GPIO4>;
-        using SensorMosi = platform::Pin<GPIOB, GPIO5>;
-        static constexpr uint8_t SensorSpiAf = GPIO_AF0;
+        // Wiring of the "1855" sensor for platform::SoftCsSpi
+        struct SensorSpi {
+            static constexpr uint32_t         kBase  = SPI1;
+            static constexpr rcc_periph_clken kClock = RCC_SPI1;
+            static constexpr rcc_periph_rst   kReset = RST_SPI1;
+            static constexpr uint8_t          kPinAf = GPIO_AF0;
+
+            using Cs   = platform::Pin<GPIOA, GPIO15>;
+            using Sck  = platform::Pin<GPIOB, GPIO3>;
+            using Miso = platform::Pin<GPIOB, GPIO4>;
+            using Mosi = platform::Pin<GPIOB, GPIO5>;
+        };
 
         // RGB LEDs, left to right. HIGH = lit.
         using Led1R = platform::Pin<GPIOB, GPIO9>;
@@ -52,5 +52,6 @@ namespace board {
         using Led3R = platform::Pin<GPIOA, GPIO7>;
         using Led3G = platform::Pin<GPIOB, GPIO1>;
         using Led3B = platform::Pin<GPIOB, GPIO0>;
+        using LedTimer = platform::IrqTimer<TIM6, RCC_TIM6, NVIC_TIM6_DAC_IRQ>;
     };
 } // namespace board

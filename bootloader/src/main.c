@@ -12,6 +12,7 @@
 #include <libopencm3/stm32/gpio.h>
 #include "board.h"
 #include "led_indicator.h"
+#include "memory_map.h"
 
 void usb_dfu_run(void);
 

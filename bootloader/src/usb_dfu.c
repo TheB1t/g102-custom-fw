@@ -13,6 +13,7 @@
 #include "board.h"
 #include "flash.h"
 #include "led_indicator.h"
+#include "memory_map.h"
 
 #define DFU_TRANSFER_SIZE   2048   // one flash page
 

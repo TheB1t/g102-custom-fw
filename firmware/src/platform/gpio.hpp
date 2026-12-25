@@ -36,7 +36,9 @@ namespace platform {
         static bool read()  { return gpio_get(Port, Mask) != 0; }
         static void set()   { gpio_set(Port, Mask); }
         static void clear() { gpio_clear(Port, Mask); }
-        static void write(bool v) { v ? set() : clear(); }
+
+        // One BSRR write: the low half sets pins, the high half clears them.
+        static void write(bool v) { GPIO_BSRR(Port) = v ? Mask : (uint32_t{Mask} << 16); }
     };
 
     inline void enable_port_clock(uint32_t port) {
