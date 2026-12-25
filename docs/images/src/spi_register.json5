@@ -1,0 +1,14 @@
+{ signal: [
+  ['write',
+    { name: 'CS',   wave: '10...............1.' },
+    { name: 'SCK',  wave: '1n...............h.' },
+    { name: 'MOSI', wave: 'x=.......=.......x.', data: ['addr (bit 7 = 0)', 'value'] },
+  ],
+  {},
+  ['read',
+    { name: 'CS',   wave: '10...............1.' },
+    { name: 'SCK',  wave: '1n...............h.' },
+    { name: 'MOSI', wave: 'x=.......=.......x.', data: ['0x80 | addr', '0x00'] },
+    { name: 'MISO', wave: 'zx.......=.......z.', data: ['value'] },
+  ],
+], head: { text: 'Register access: SPI mode 3, MSB first' }, config: { hscale: 1 } }

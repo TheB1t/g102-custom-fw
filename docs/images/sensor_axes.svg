@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 260" width="560" height="260" font-family="sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+  </defs>
+  <rect width="560" height="260" fill="white"/>
+  <g stroke="black" stroke-width="2" fill="none">
+    <rect x="75" y="45" width="110" height="180" rx="50"/>
+    <path d="M130 58V88"/>
+    <path d="M330 175V75" marker-end="url(#a)"/>
+    <path d="M330 175H400" marker-end="url(#a)"/>
+    <path d="M470 85V185" marker-end="url(#a)"/>
+    <path d="M470 85H530" marker-end="url(#a)"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="130" y="30">forward</text>
+    <text x="130" y="248">back</text>
+    <text x="350" y="30" font-weight="bold">sensor</text>
+    <text x="490" y="30" font-weight="bold">HID</text>
+    <text x="330" y="65">+X</text><text x="420" y="180">+Y</text>
+    <text x="470" y="205">+Y</text><text x="522" y="75">+X</text>
+    <text x="410" y="235">hid.dx = sensor.dy,  hid.dy = -sensor.dx</text>
+  </g>
+</svg>

@@ -1,0 +1,12 @@
+{ signal: [
+  ['motion',
+    { name: 'CS',   wave: '10....1' },
+    { name: 'MOSI', wave: 'x=====x', data: ['80', '85', '86', '87', '80'] },
+    { name: 'MISO', wave: 'zx====z', data: ['status', 'dxL', 'dyL', 'dxyH'] },
+  ],
+  {},
+  ['DPI',
+    { name: 'CS',   wave: '10...1.' },
+    { name: 'MOSI', wave: 'x====x.', data: ['20', '07', '24', '07'] },
+  ],
+], head: { text: 'Motion read and stock DPI write, one slot = one byte' }, config: { hscale: 2 } }

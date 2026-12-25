@@ -1,199 +1,78 @@
-# "1855" Optical Sensor — Reference Manual (reverse-engineered)
+# "1855" optical sensor
 
-> **Sensor identity:** the chip in the Logitech G102 LIGHTSYNC silkscreens as
-> `1855 Rev 007`. No vendor logo is present on the package and no public
-> PixArt PMW/PAW datasheet matches the observed register map. Circumstantial
-> evidence points to this being a revision of **Logitech's in-house "Mercury"
-> sensor family**: earlier G102/G203 Prodigy boards (`210-001709 Rev.002`)
-> carry a sensor module silkscreened "Mercury" in the same footprint, and the
-> protocol here (SROM upload via 2E/2F auto-increment, `0x02` commit latch,
-> CS-framed transactions, motion burst at `0x80+`) matches the shape described
-> in the public reverse of HERO — Logitech's documented successor to Mercury
-> ([hero-re](https://github.com/you-wouldnt-reverse-engineer-a-rat/hero-re)).
->
-> Enthusiast databases (sensor.fyi, EloShapes) label this part "PixArt 1855",
-> but no primary source for the PixArt attribution has been found. We have
-> not captured SPI from a Mercury-era G102 to do a byte-level comparison, so
-> the Mercury-family claim is by protocol-shape inference, not confirmed.
->
-> This document is assembled entirely from empirical observation: Saleae
-> captures of the stock Logitech G102 firmware, bit-banged probing on a
-> Raspberry Pi, and live register dumps. Every number here has been observed,
-> not guessed.
+The chip in the G102 LIGHTSYNC is marked `1855 Rev 007`. There is no public
+datasheet. Everything here comes from a logic analyzer capture of the stock
+firmware and from experiments on a real mouse.
 
----
+Each fact has a source:
 
-## 1. Overview
+- **capture**: visible in [digital.csv](../captures/digital.csv), the SPI traffic of
+  the stock firmware. This is the main source.
+- **mouse**: works in this firmware on a real mouse
+- **early**: early tests, mostly with bit-banged SPI on a Raspberry Pi. That setup
+  was unreliable, so recheck these before you rely on them.
+- **guess**: not proven
 
-The "1855" is a low-cost optical mouse sensor found in the Logitech G102
-LIGHTSYNC and clones. It is register-based, SPI-driven, and presents motion
-data through a single compact burst read. No SROM upload is required for
-motion mode (unlike PMW3360/3389) — the sensor ships ready to track after a
-fixed init sequence.
+If two sources disagree, trust the capture. It has one gap: the mouse did not move,
+so it says nothing about motion data.
 
-```
-                   ┌────────────────────────┐
-                   │                        │
-    SCK  ─────────▶│ "1855"                 │
-    MOSI ─────────▶│  optical mouse sensor  │
-    MISO ◀─────────│                        │
-    CS   ─────────▶│  (soft chip-select)    │
-                   │                        │
-    VCC  ─────────▶│  (3.3 V)               │
-    GND  ─────────▶│                        │
-                   └────────────────────────┘
-                            │
-                            ▼ laser diode + photo array
-                            (physical X axis → sensor forward/back)
-```
+## SPI
 
----
+Mode 3, 8 bits, MSB first. Every transaction starts with CS low and ends with CS
+high, there is no other framing.
 
-## 2. Electrical / SPI
+MISO floats while CS is high. If you forget CS, you can read a shifted echo of
+MOSI that looks like a real answer (early).
 
-### 2.1 Signals
+Timing of the stock firmware (capture):
 
-| Signal | Direction | Notes |
-|--------|-----------|-------|
-| SCK    | host → sensor | Clock. Idle HIGH. |
-| MOSI   | host → sensor | Data in, MSB first. |
-| MISO   | sensor → host | High-Z when CS is deasserted (see §2.3). |
-| CS     | host → sensor | Soft chip-select, active LOW. |
-| VCC    | — | 3.3 V. Datasheet-unknown exact tolerance; stock supply is a buck reg from USB 5 V. |
-| GND    | — | — |
+| What | Value |
+| --- | --- |
+| SCK | about 6 MHz |
+| byte to byte | about 2.4 us |
+| CS low to first clock | 0.6-0.8 us |
+| last clock to CS high | about 0.6 us |
+| motion read | every 1 ms |
 
-### 2.2 SPI mode
+Early tests lost bits above about 2 MHz. The capture shows that the sensor itself is
+fine at 6 MHz, so that was most likely the Raspberry Pi setup.
 
-**Mode 3** (CPOL = 1, CPHA = 1):
+## Registers
 
-```
-            CS ──┐                                                 ┌───
-                 └─────────────────────────────────────────────────┘
-                  ◀ setup ▶                                ◀ hold ▶
-           SCK    ┌─┐   ┌─┐   ┌─┐   ┌─┐   ┌─┐   ┌─┐   ┌─┐   ┌─┐
-            ──────┘ └───┘ └───┘ └───┘ └───┘ └───┘ └───┘ └───┘ └──── (idle HIGH)
-                    ▲                                          ▲
-             rising edge: sensor samples MISO out
-                          (host samples MISO in)
-          falling edge: host shifts next MOSI bit
-```
+![Register access](images/spi_register.svg)
 
-- Clock rate: stock firmware uses ≈ 1.5 MHz. Sensor is happy up to ≈ 2 MHz in
-  our measurements; above that, register reads start losing bits.
-- Frame size: 8 bits, MSB first.
+Bit 7 of the address selects read. The answer comes one byte later, so reads can
+be chained: send the next address while the previous value arrives.
 
-### 2.3 Chip-select framing (critical)
+A write also returns something: the old value of the register arrives together with
+the new one (capture). For example, `20 07 24 07` returns `1F` for both registers,
+the value written during init. This is a cheap way to check that a write worked.
 
-**Every logical transaction MUST be wrapped by CS low → bytes → CS high.**
-The sensor has *no* internal framing (no sync byte, no length field). CS
-edges are the only transaction delimiters.
+Known registers:
 
-MISO is high-Z while CS is high. This bit us hard during bringup: without
-CS asserted, capacitive coupling between MOSI and the floating MISO line
-produced a ghostly ≈ 1-bit-shifted echo of MOSI, which looked *exactly*
-like a sensor response. If you think your sensor is "responding but
-garbage," verify CS first.
+| Address | What | Source |
+| --- | --- | --- |
+| `0x00` | motion status, bit 7 = motion data is valid | mouse |
+| `0x02` | `0x80` ends the init sequence, probably "apply" | capture, guess |
+| `0x05`, `0x06` | low 8 bits of dx, dy | mouse |
+| `0x07` | high 4 bits of dx and dy | mouse |
+| `0x0A` | reads `0xAA`, handy as an "is it alive" check | capture |
+| `0x0A` | writing `0x48` probably resets the sensor, see Init sequence | capture, guess |
+| `0x20`, `0x24` | DPI for X (forward/back) and Y (left/right), which is which is not proven | capture, guess |
+| `0x2A`-`0x2F` | access to internal memory, see below | capture |
+| `0x30`-`0x36` | trim values, see below | capture |
+| `0x40`, `0x43`, `0x4A`, `0x4B`, `0x76` | reading of trim words, see below | capture |
+| `0x3B`, `0x3C` | change while the mouse moves, maybe surface quality or shutter | early, guess |
 
-Required timing around CS edges (empirically reliable, comfortably
-conservative):
+Tried and did not work (early):
 
-```
-CS ──┐◀──── ≥ ~1 µs ─────▶◀──── byte stream ────▶◀─ ≥ ~1 µs ─┐
-     └                                                       └──
-                    CS-to-SCK           SCK-to-CS-rise
-                      setup                 hold
+- Reading `0x07` and `0x08` one by one always gives 0. Use the motion read below.
+- `0x58` is not a frame grabber like in PMW3360/3389. After writing `83` to
+  `0x12`, 1024 reads of `0x58` returned only zeros.
 
-                  + ≥ ~1 µs inter-frame gap before next CS low
-```
-
-In the g102-custom-fw firmware these are implemented as `delay_loop(200)`
-nop spins at 48 MHz, which is roughly 4 µs each — wasteful but bulletproof.
-
----
-
-## 3. Register access
-
-### 3.1 Byte-level protocol
-
-Each register access is one CS-framed 2-byte transaction.
-
-**Write:**
-
-```
- ┌────────┬────────┐
- │   addr │  value │       upper bit of addr = 0
- └────────┴────────┘
-MOSI:  addr, value
-MISO:  xx,   xx              (ignored)
-```
-
-**Read:**
-
-```
- ┌────────┬────────┐
- │ 80|addr│  0x00  │       upper bit of addr = 1  → read request
- └────────┴────────┘
-MOSI:  0x80|addr, 0x00
-MISO:  xx (junk), value      ← value is the second MISO byte
-```
-
-The first MISO byte in any transaction is always junk (sensor hasn't
-latched the address yet). This is why motion-burst reads send a 5-byte
-request but real data only starts at `resp[1]`.
-
-### 3.2 Motion burst
-
-A single burst read pulls the entire motion snapshot atomically:
-
-```
-MOSI:  0x80  0x85  0x86  0x87  0x80
-MISO:  [ --  stat   dxL   dyL   dxyH ]
-        │    │     │     │     │
-        │    │     │     │     └─ packed high nibbles (see §3.3)
-        │    │     │     └─────── dy low 8 bits  (signed)
-        │    │     └───────────── dx low 8 bits  (signed)
-        │    └─────────────────── motion status
-        └──────────────────────── junk (address-latch cycle)
-```
-
-The burst is one CS frame — do not raise CS between bytes. The trailing
-`0x80` in MOSI re-arms motion latching for the next read.
-
-### 3.3 12-bit deltas
-
-dx/dy are natively signed **12-bit**. The low 8 bits land in `dxL`/`dyL`;
-the high 4 bits of each are packed into the fifth byte `dxyH`:
-
-```
-  dxyH =  [ dx[11:8] | dy[11:8] ]
-           bits 7..4    bits 3..0
-
-  dx_s16 = sign_extend_12( (dxH << 8) | dxL )
-  dy_s16 = sign_extend_12( (dyH << 8) | dyL )
-```
-
-For USB HID boot-protocol mice (8-bit deltas) the low byte alone is fine —
-reports are sent every 1 ms and physical motion within one poll rarely
-exceeds ±127 counts even at high DPI. Clip, don't scale.
-
-### 3.4 Motion status
-
-`status = resp[1]` after a motion burst:
-
-| Bit | Meaning |
-|-----|---------|
-| 7   | **MOT** — set if motion occurred since the last burst read. Clears on read. |
-| 6:0 | Unspecified. Observed stable `0x12` at rest, `0x03` during motion — looks like a state machine / surface-quality summary, not essential for motion decode. |
-
-Typical at-rest value: `0x92`. Typical in-motion: `0x83`. Only bit 7 matters
-for the polling loop.
-
----
-
-## 4. Register map (empirical)
-
-Post-init dump from a live G102 after the stock firmware's init sequence,
-captured with `bbspi map 0x00 0x7F`:
+All registers after the stock init, before the DPI write (early). The stock init
+writes 26 of these registers, not counting `0x0A` and the ones used to access memory
+and trim. All 26 values match the capture, so the dump looks good:
 
 ```
        +0  +1  +2  +3  +4  +5  +6  +7  +8  +9  +A  +B  +C  +D  +E  +F
@@ -207,128 +86,141 @@ captured with `bbspi map 0x00 0x7F`:
  0x70: 00  03  FF  00  00  00  00  00  00  00  00  10  00  00  00  00
 ```
 
-Confirmed functions:
+## Motion and DPI
 
-| Addr | Name | Default | Notes |
-|------|------|---------|-------|
-| 0x00 | Motion_Status         | 0x92 | see §3.4 |
-| 0x02 | Commit / latch        | —    | written 0x80 by init FRAME9 to apply staged config |
-| 0x0A | Rev_ID                | 0xAA | constant, use as init-OK sanity check |
-| 0x20 | DPI_X                 | 0x1F | see §5 — **forward/back** on G102 (chip rotated) |
-| 0x21..0x23 | (config)        | FA C8 97 | part of DPI burst; keep at init values when rewriting 0x20/0x24 |
-| 0x24 | DPI_Y                 | 0x1F | **left/right** on G102 |
-| 0x3B, 0x3C | SQUAL / shutter | —    | fluctuate during motion; surface-quality telemetry |
-| 0x3D | (config/enable)       | 0x10 | stable |
+![Motion read and DPI write](images/spi_burst.svg)
 
-Not a register function:
+The motion read is four chained reads: `0x00`, `0x05`, `0x06`, `0x07`. dx and dy
+are signed 12-bit. In `dxyH` the upper 4 bits belong to dx and the lower 4 bits
+to dy (mouse). With the opposite order the cursor jumps.
 
-- **0x07, 0x08** — always read 0. Motion is *only* exposed via the 5-byte
-  burst, not via direct reads of hypothetical dx/dy registers.
-- **0x58** — NOT a frame-grabber address (writing 0x12←0x83 then reading
-  0x58 1024× returns all zeros). The "1855" does not expose a raw-frame dump
-  mechanism through the same mechanism PMW3360/3389 use.
+If bit 7 of the status is 0, ignore the rest. Bit 7 does not mean "the mouse
+moved": the status is `0x92` at rest, with zero motion (capture), and `0x83` while
+moving (early).
 
-### 4.1 DPI scaling
+The stock firmware sets DPI with one 4-byte transaction, `20 07 24 07`, and sends
+nothing after it (capture). In early tests two separate transactions for `0x20` and
+`0x24` changed only X, so this firmware also rewrites `0x21`-`0x23` and sends
+`02 80`. That works, but is probably not needed.
 
-0x20/0x24 is not linear counts-per-inch. Empirical points over identical
-physical motion:
+The DPI scale is not linear. The same hand movement gave about 257 counts at
+`0x08` and about 12277 at `0x50` (early). This firmware starts with `0x08`. The
+init value `0x1F` is already quite fast.
 
-```
-  reg = 0x08  → Σ|dx| ≈    257    (≈ 1× baseline)
-  reg = 0x50  → Σ|dx| ≈  12277    (≈ 48× baseline)
-```
+## Init sequence
 
-Scale grows faster than register value → likely exponential or piecewise.
-For a "sane startup" value, `0x08` feels about right on a normal desk pad;
-`0x1F` (init default) is already quite fast.
+The sensor needs about 100 ms of stable power before the first transaction
+(early). Then the stock firmware does this (capture):
 
-### 4.2 Committing DPI changes
-
-**Important:** writing 0x20 and 0x24 as two independent CS-framed
-transactions leaves Y in a shadow register. The sensor only latches after
-a "commit" write to 0x02.
-
-Correct DPI update sequence (one CS-framed burst, then commit):
-
-```
-  CS frame 1:  20 <code>  21 FA  22 C8  23 97  24 <code>
-  CS frame 2:  02 80
+```mermaid
+sequenceDiagram
+    participant M as MCU
+    participant S as Sensor
+    M->>S: 02 08 (first pass only)
+    Note over M,S: 407 ms
+    loop two passes, 166 ms apart
+        M->>S: 0A 48
+        M->>S: upload patch, 520 words
+        S-->>M: read it back, 520 words
+        S-->>M: read trim, 9 words
+        M->>S: write trim to 0x30-0x36
+        M->>S: 09 60, config block, 02 80
+    end
+    M->>S: 20 07 24 07 (DPI)
+    loop every 1 ms
+        S-->>M: motion read
+    end
 ```
 
-Why that particular burst: the stock init sequence ends with FRAME8
-containing `... 20 1F 21 FA 22 C8 23 97 24 1F ...`, then FRAME9 pokes
-`02 80`. Replaying the same shape is what makes the sensor apply both
-axes in lockstep. Rewriting just `0x20 <code>` and `0x24 <code>` (bare)
-applies X only.
+`0A 48` looks like a reset. The first pass changes the config registers, but in the
+second pass their old values are the same as before the first one (capture).
 
----
+With only one pass the sensor returned a status but no motion (early). The reason is
+unknown.
 
-## 5. Power-on initialization
+The config block is one transaction:
 
-Boot order observed on the stock firmware:
-
-1. Hold VCC stable for ≥ ~100 ms before first SPI transaction.
-2. Play 10 CS-framed transactions (`FRAME0..FRAME9`) verbatim. These are
-   extracted from a Saleae capture of the stock G102 boot and embedded as
-   `sensor_frames.h` in the g102-custom-fw firmware.
-3. Wait **166 ms**.
-4. Replay the same 10 frames a second time.
-5. After that the sensor is in motion mode; burst reads work immediately.
-
-Frame sizes (bytes): 2, 2, 2103, 1580, 83, 2, 14, 2, 34, 2. FRAME2 and
-FRAME3 are large because they stream SROM-like config tables; FRAME8
-sets the DPI/config block; FRAME9 commits.
-
-The double-play with a 166 ms gap is not optional — single-play leaves the
-sensor in a degraded state where motion reads return status but no deltas.
-We don't know why; the stock firmware does it, so we do.
-
----
-
-## 6. Motion polling
-
-Steady-state read loop (g102-custom-fw firmware runs this at 1 kHz,
-synchronized with USB HID polls):
-
-```c
-tx[5] = { 0x80, 0x85, 0x86, 0x87, 0x80 };
-spi_frame(tx, rx, 5);                       // one CS frame
-
-if (rx[1] & 0x80) {                         // MOT bit
-    int8_t dx = (int8_t)rx[2];
-    int8_t dy = (int8_t)rx[3];
-    // (high nibbles in rx[4] if you want 12-bit precision)
-}
+```
+0B 40  0C 06  0D 06  0E 11  20 1F  21 FA  22 C8  23 97  24 1F
+25 0D  26 F2  27 76  28 A0  29 80  3D 10  1F 20  61 09
 ```
 
-Typical loop cost at 1.5 MHz SCK: 5 bytes × 8 bits / 1.5 MHz ≈ 27 µs, plus
-~12 µs of CS setup/hold → ≈ 40 µs per burst. Easily fits inside a 1 ms
-HID polling window.
+### Trim
 
----
+The stock firmware reads nine 16-bit words from the sensor. It sends `76 92`,
+then for each word `40 <n>`, `43 01`, `43 00`, `CA CB 80`, and at the end
+`76 00` (capture). `CA CB 80` is a normal chained read of `0x4A` and `0x4B`. My
+mouse returned:
 
-## 7. Known unknowns
+| n | value | | n | value | | n | value |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `80` | `D7 D7` | | `83` | `16 40` | | `86` | `88 00` |
+| `81` | `FF FF` | | `84` | `0A 0A` | | `87` | `2E 3F` |
+| `82` | `00 5A` | | `85` | `12 0B` | | `88` | `3B CC` |
 
-Things we have *not* verified on this sensor, but which are plausible given
-its protocol shape (Mercury/HERO-family):
+Then it writes the first 7 bytes of words `83`-`86` to registers `0x30`-`0x36`.
+Before that the registers hold `18 40 08 08 10 0B 88`, close to the new
+`16 40 0A 0A 12 0B 88` (capture). So this is probably factory calibration, different
+for each sensor (guess). One mouse is not enough to check.
 
-- Lift-off distance control register
-- Power-saving / rest modes (0x15 looks suspiciously like a rest-timer byte,
-  defaults to 0x32 = 50; untested)
-- Frame capture (ruled out via 0x58; unclear if exposed elsewhere at all)
-- LED current / illumination control
+### Patch
 
-If any of these turn out to matter for your application, probe them
-carefully — sensors in this class have been known to brick semi-permanently
-when reserved bits are poked.
+The two big transactions in `sensor_frames.h` are not config tables. `FRAME2`
+uploads code into the sensor, `FRAME3` reads it back to check it (capture).
 
----
+Memory access: `2A CF` opens it, `2B` sets the mode, `2C` and `2D` set the word
+address (high, low), `2E` and `2F` carry the two bytes of a word, a single `80`
+ends a block, `2A 00` closes it.
 
-## 8. Tooling
+| Address | Words | Mode | What |
+| --- | --- | --- | --- |
+| `0x0A00` | 511 | `06` | 256 words of code, filler `E0 F0`, last word `03 02` |
+| `0x0DE4` | 8 | `06` | `0A00 0000 0000 0AE6 0A13 0000 0000 0000` |
+| `0x00F0` | 1 | `05` | `0A00` |
 
-- **Pi-side bit-bang**: `bbspi` on a Pi Zero W (GPIO11/10/9/8 = SCK/MOSI/MISO/CS).
-  Mode 3, `--delay 500` nop spins per half-bit for reliable post-init motion.
-- **Decoder**: `captures/sensor_1855_dasm.py` — CS-aware SPI decoder
-  that splits a Saleae CSV into logical transactions.
-- **Captures**: stock-firmware boot capture in Saleae format, SROM-like blobs
-  in `sensor_frames.h`.
+What it looks like (guess):
+
+- Instructions are 16-bit. The core is unknown.
+- `E0 F0` is probably a NOP: besides the filler it also appears three times inside
+  the code.
+- `0x0DE4` is a table of hooks. `0x0A00`, `0x0A13` and `0x0AE6` are three entry
+  points in the patch.
+- `F8 pp` followed by `80 ll` is a call or jump to address `ppll`. All 38 of them
+  go below `0x0A00`, probably into the sensor's ROM.
+- The patch lives in RAM, because it is uploaded at every start.
+
+`srom_verified_1020.bin` is this upload without its first word, `62 80`.
+
+## Where this firmware differs from stock
+
+| What | Stock (capture) | This firmware |
+| --- | --- | --- |
+| SCK | about 6 MHz | 1.5 MHz |
+| pauses around CS | 0.6-0.8 us | much longer, not measured |
+| `02 08` | once, then a 407 ms pause | in both passes, no pause |
+| trim | read from the sensor | constants from one mouse |
+| patch readback | read back after upload | read back, result ignored |
+| DPI | `20 07 24 07` | 10 bytes, then `02 80` |
+
+The firmware works, but every row is a place to move closer to stock.
+
+## Open questions
+
+- What the three hooks change. Try to disable them one by one.
+- Does the sensor work without the patch?
+- Is the trim really different on another mouse?
+- Which of `0x20` and `0x24` is which axis of the mouse.
+- Lift-off distance, sleep modes, LED current. `0x15` (`0x32` after init) may be a
+  sleep timer.
+- Where the sensor comes from. Mouse databases call it "PixArt 1855" without
+  proof. The protocol looks similar to Logitech HERO, see
+  [hero-re](https://github.com/you-wouldnt-reverse-engineer-a-rat/hero-re) (guess).
+
+Be careful with writes to unknown registers, they may damage the sensor.
+
+## Tools
+
+- [sensor_1855_dasm.py](../captures/sensor_1855_dasm.py) decodes a Saleae CSV into
+  transactions. Its output for the capture is
+  [digital.dasm](../captures/digital.dasm).
+- The register dump was made with a bit-banged SPI on a Raspberry Pi Zero W.
