@@ -22,7 +22,6 @@ Known issues:
   for the host.
 - Sensor trim values are copied from my mouse. They should be read from the
   sensor at boot.
-- The settings checksum never matches on load.
 
 Not done yet: changing DPI with the DPI button, saved colors, scroll acceleration.
 

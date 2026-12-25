@@ -109,12 +109,10 @@ namespace services {
                             sizeof(typename S::Data));
             }
 
-            // FIXME: this range includes the crc field. save() fills it with 0, but in flash
-            // it is already set, so a saved page never validates.
+            // Covers everything except the crc field itself.
             static uint32_t page_crc(const uint8_t* page) {
-                size_t from = offsetof(Header, version);
-                size_t len  = sizeof(Header) - from - sizeof(uint32_t) + kPayloadSize;
-                return util::crc32(page + from, len);
+                uint32_t header = util::crc32(page, offsetof(Header, crc));
+                return util::crc32(page + sizeof(Header), kPayloadSize, header);
             }
 
             static const Header* valid_header(uint32_t addr) {
