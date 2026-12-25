@@ -1,0 +1,7 @@
+CompileFlags:
+  CompilationDatabase: .pio/compiledb/firmware
+---
+If:
+  PathMatch: (bootloader/.*|common/board\.h)
+CompileFlags:
+  CompilationDatabase: .pio/compiledb/bootloader
