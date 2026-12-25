@@ -1,7 +1,8 @@
-/* Bootloader linker script: first 16 KB of flash. RAM is truncated by 4
-   bytes so the top word (0x20003FFC) stays outside .data/.bss AND outside
-   the initial MSP — otherwise the first push from either bootloader or
-   firmware wipes the magic slot we just wrote. */
+/* Copyright (c) 2026 TheB1t
+   SPDX-License-Identifier: MIT */
+
+/* The first 16 KB of flash. The top of RAM is left out: 0x20003FFC holds the DFU request
+   from the firmware and the stack must not overwrite it. */
 MEMORY
 {
     rom  (rx)  : ORIGIN = 0x08000000, LENGTH = 16K

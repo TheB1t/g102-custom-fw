@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# One-time: flash the bootloader via ST-Link. After this, firmware iterations
-# use `dfu-util` over USB — no more BOOT0 / NRST manipulation.
+# Copyright (c) 2026 TheB1t
+# SPDX-License-Identifier: MIT
+
+# Flash the bootloader over ST-Link. Needed once, later updates go over USB.
 set -euo pipefail
 
 ELF="$(dirname "$0")/../.pio/build/bootloader/firmware.elf"

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 TheB1t
+# SPDX-License-Identifier: MIT
+
 """"1855" sensor SPI capture disassembler (PixArt-family protocol).
 
 Input : Saleae Logic CSV with columns [Time, SCK, MOSI, MISO, CS].

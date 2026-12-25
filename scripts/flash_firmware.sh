@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Build firmware and upload via USB DFU. Mouse must be in bootloader mode:
-# either pristine (no firmware), held DPI at power-on, or firmware reboot-triggered.
+# Copyright (c) 2026 TheB1t
+# SPDX-License-Identifier: MIT
+
+# Build the firmware and upload it over USB. The mouse must be in DFU mode.
 set -euo pipefail
 
 BIN="$(dirname "$0")/../.pio/build/firmware/firmware.bin"
