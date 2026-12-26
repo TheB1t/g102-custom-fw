@@ -84,6 +84,8 @@ namespace services {
             .bmAttributes     = USB_ENDPOINT_ATTR_INTERRUPT,
             .wMaxPacketSize   = HID_REPORT_SIZE,
             .bInterval        = 1,
+            .extra            = nullptr,
+            .extralen         = 0,
         };
 
         const struct usb_interface_descriptor iface = {

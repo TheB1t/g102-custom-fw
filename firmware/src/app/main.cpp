@@ -7,6 +7,7 @@
 
 #include "board.hpp"
 #include "memory_map.h"
+#include "udfu.h"
 #include "platform/spi.hpp"
 #include "platform/systick.hpp"
 #include "platform/vectors.hpp"
@@ -52,11 +53,9 @@ namespace {
 
     Leds g_leds;
 
-    // Waits for the DPI button to be released first.
     [[noreturn]]
     void reboot_to_bootloader() {
-        BOOT_MAGIC_ADDR = BOOT_MAGIC;
-        while (DpiButton::read()) { }
+        UDFU_REQUEST_SLOT(SRAM_END) = UDFU_REQUEST;
         scb_reset_system();
         __builtin_unreachable();
     }

@@ -1,9 +1,8 @@
 # G102 board
 
 Logitech PCB `210-002146 Rev.006`. Pins were traced by continuity on
-2026-04-18. The code uses [board.hpp](../common/board.hpp) and
-[board.h](../common/board.h). If they disagree with this file, trust the code
-and fix this file.
+2026-04-18. The code uses [board.hpp](../common/board.hpp), which has priority over
+this file.
 
 ![PCB](images/pcb_top.jpg)
 
@@ -57,12 +56,11 @@ Not used by the firmware: PA0, PA1, PA5, PA10, PB2, PB10, PB11.
 | `0x08000000` | 16 KB | bootloader |
 | `0x08004000` | 108 KB | firmware |
 | `0x0801F000` | 4 KB | reserved for settings, two pages |
-| `0x20003FFC` | 4 B | `BOOT_MAGIC` |
+| `0x20003FFC` | 4 B | DFU request |
 
-The firmware writes `0xB007F00D` to `BOOT_MAGIC` and resets to get into DFU. The
-linker scripts keep this word out of RAM so nothing overwrites it. The
-bootloader refuses to write below `0x08004000`, so a bad DFU upload cannot break it.
-Updating the bootloader itself needs an ST-Link.
+To get into DFU, the firmware writes `0xB007F00D` to the last word of SRAM and
+resets. The linker scripts reserve this word. DFU writes only the firmware area. An update
+of the bootloader needs an ST-Link.
 
 Cortex-M0 has no VTOR. The firmware copies its vector table to the start of SRAM
 and maps SRAM to address 0.
@@ -127,6 +125,6 @@ Steps:
    ```
 
 5. Unplug USB, release BOOT0, disconnect SWD.
-6. Plug USB in while holding DPI. If the LEDs fade one into another, the
+6. Plug USB in while holding DPI. If the LEDs breathe red, the
    bootloader works. Flash the firmware over USB as described in the
    [README](../README.md#flash).

@@ -2,7 +2,8 @@
 
 Custom firmware for the Logitech G102/G203 LIGHTSYNC mouse (STM32F072CB).
 It fully replaces the stock firmware: USB HID mouse, optical sensor, scroll
-wheel, RGB lighting and a USB DFU bootloader. Built on libopencm3.
+wheel and RGB lighting. The bootloader is [uDFU](https://github.com/TheB1t/uDFU).
+Built on libopencm3.
 
 ![G102 PCB](docs/images/pcb_top.jpg)
 
@@ -13,7 +14,7 @@ wheel, RGB lighting and a USB DFU bootloader. Built on libopencm3.
 | USB HID mouse: 5 buttons, 16-bit X/Y, wheel | works |
 | Optical sensor: motion and DPI | works |
 | RGB: 3 LEDs, 10-bit BCM at about 195 Hz, breathing effect | works |
-| USB DFU bootloader | works |
+| USB DFU bootloader | uDFU |
 | Settings in flash | written, not used yet |
 
 Known issues:
@@ -30,8 +31,12 @@ Not done yet: changing DPI with the DPI button, saved colors, scroll acceleratio
 Needs PlatformIO.
 
 ```bash
+git submodule update --init
 pio run -e bootloader -e firmware
 ```
+
+The bootloader code for this mouse is in [hooks.cpp](bootloader/hooks.cpp), and its memory
+layout is in [memory.ld](bootloader/memory.ld).
 
 The result is in `.pio/build/<env>/firmware.{elf,bin}`.
 
@@ -45,7 +50,7 @@ back. See [First flash over SWD](docs/G102_BOARD.md#first-flash-over-swd).
 
 1. Hold the DPI button while plugging the mouse in, or hold it for 3 seconds
    while the mouse is running.
-2. The LEDs fade one into another. The mouse is now `0483:df11`.
+2. The LEDs breathe red. The mouse is now `0483:df11`.
 3. Run `./scripts/flash_firmware.sh`. The mouse reboots into the new firmware.
 
 To leave DFU without flashing, press the forward side button.
@@ -57,11 +62,11 @@ ST-specific requests and fails with `LIBUSB_ERROR_PIPE`.
 
 ```mermaid
 flowchart TD
-    R([Reset]) --> M{BOOT_MAGIC set?}
-    M -- yes --> C[Clear it] --> D[Stay in DFU]
+    R([Reset]) --> M{DFU requested by the firmware?}
+    M -- yes --> C[Clear the request] --> D[Stay in DFU]
     M -- no --> B{DPI button held?}
     B -- yes --> D
-    B -- no --> V{Firmware vectors valid?}
+    B -- no --> V{Firmware complete and valid?}
     V -- no --> D
     V -- yes --> F[Jump to 0x08004000]
 ```

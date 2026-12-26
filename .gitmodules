@@ -1,0 +1,3 @@
+[submodule "uDFU"]
+	path = uDFU
+	url = https://github.com/TheB1t/uDFU

@@ -2,6 +2,6 @@ CompileFlags:
   CompilationDatabase: .pio/compiledb/firmware
 ---
 If:
-  PathMatch: (bootloader/.*|common/board\.h)
+  PathMatch: (bootloader|uDFU)/.*
 CompileFlags:
   CompilationDatabase: .pio/compiledb/bootloader
