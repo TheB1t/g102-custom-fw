@@ -20,15 +20,22 @@ namespace services {
         public:
             // identity must outlive this object.
             void init(const UsbIdentity& identity);
+
+            // Handles USB and sends collected input when the endpoint is free.
             void poll();
 
-            // Does nothing until the host has configured the device.
-            void send_report(uint8_t buttons, int16_t dx, int16_t dy, int8_t wheel);
+            // Motion and wheel ticks add up until the next report. In suspend they are
+            // dropped.
+            void set_buttons(uint8_t buttons) { buttons_ = buttons & 0x1F; }
+            void add_motion(int16_t dx, int16_t dy);
+            void add_wheel(int8_t ticks);
 
             bool configured() const { return configured_; }
 
         private:
             static UsbHidMouse* instance_;
+
+            void send_report();
 
             static void set_config_thunk(usbd_device* dev, uint16_t wValue);
             static enum usbd_request_return_codes control_request_thunk(
@@ -40,5 +47,12 @@ namespace services {
             usb_device_descriptor dev_desc_{};
             uint8_t      ctrl_buf_[128]{};
             volatile bool configured_ = false;
+            bool         suspended_   = false;
+
+            uint8_t buttons_      = 0;
+            uint8_t sent_buttons_ = 0;
+            int32_t dx_           = 0;
+            int32_t dy_           = 0;
+            int32_t wheel_        = 0;
     };
 } // namespace services

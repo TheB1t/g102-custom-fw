@@ -93,7 +93,6 @@ int main() {
 
     uint32_t dpi_pressed_since = 0;
     bool     dpi_was_pressed   = false;
-    uint8_t  last_buttons      = 0xFF;
 
     while (true) {
         uint32_t now = platform::now_ms();
@@ -103,20 +102,14 @@ int main() {
         sensor.init_tick(now);
         lighting.tick(now);
 
-        uint8_t buttons = MouseButtons::read();
-        int8_t  ticks   = wheel.consume_ticks();
+        usb.set_buttons(MouseButtons::read());
+        usb.add_wheel(wheel.consume_ticks());
 
         int16_t sx = 0, sy = 0;
         if (sensor.ready())
             sensor.read_motion(sx, sy);
         // The sensor is rotated by 90 degrees, see docs/G102_BOARD.md.
-        int16_t dx = sy;
-        int16_t dy = static_cast<int16_t>(-sx);
-
-        if (buttons != last_buttons || ticks != 0 || dx != 0 || dy != 0) {
-            usb.send_report(buttons, dx, dy, ticks);
-            last_buttons = buttons;
-        }
+        usb.add_motion(sy, static_cast<int16_t>(-sx));
 
         bool dpi = DpiButton::read();
         if (dpi && !dpi_was_pressed)

@@ -19,8 +19,6 @@ Built on libopencm3.
 
 Known issues:
 
-- Motion and wheel data is lost while the previous USB report is still waiting
-  for the host.
 - Sensor trim values are copied from my mouse. They should be read from the
   sensor at boot.
 

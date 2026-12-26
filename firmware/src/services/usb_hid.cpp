@@ -1,6 +1,7 @@
 // Copyright (c) 2026 TheB1t
 // SPDX-License-Identifier: MIT
 
+#include <algorithm>
 #include <libopencm3/usb/usbd.h>
 #include <libopencm3/usb/hid.h>
 
@@ -165,26 +166,54 @@ namespace services {
             ctrl_buf_, sizeof(ctrl_buf_));
 
         usbd_register_set_config_callback(usbd_, &UsbHidMouse::set_config_thunk);
+        usbd_register_suspend_callback(usbd_, [] { instance_->suspended_ = true; });
+        // The resume flag needs the low power mode of the USB block, so a start of frame
+        // marks the end of suspend.
+        usbd_register_sof_callback(usbd_, [] { instance_->suspended_ = false; });
     }
 
     void UsbHidMouse::poll() {
         usbd_poll(usbd_);
+        if (configured_)
+            send_report();
     }
 
-    void UsbHidMouse::send_report(uint8_t buttons, int16_t dx, int16_t dy, int8_t wheel) {
-        if (!configured_)
+    void UsbHidMouse::add_motion(int16_t dx, int16_t dy) {
+        if (suspended_)
             return;
 
-        uint16_t udx = static_cast<uint16_t>(dx);
-        uint16_t udy = static_cast<uint16_t>(dy);
+        dx_ += dx;
+        dy_ += dy;
+    }
+
+    void UsbHidMouse::add_wheel(int8_t ticks) {
+        if (!suspended_)
+            wheel_ += ticks;
+    }
+
+    void UsbHidMouse::send_report() {
+        if (buttons_ == sent_buttons_ && dx_ == 0 && dy_ == 0 && wheel_ == 0)
+            return;
+
+        int32_t dx    = std::clamp<int32_t>(dx_, -INT16_MAX, INT16_MAX);
+        int32_t dy    = std::clamp<int32_t>(dy_, -INT16_MAX, INT16_MAX);
+        int32_t  wheel = std::clamp<int32_t>(wheel_, -INT8_MAX, INT8_MAX);
 
         uint8_t report[HID_REPORT_SIZE];
-        report[0] = buttons & 0x1F;
-        report[1] = static_cast<uint8_t>(udx & 0xFF);
-        report[2] = static_cast<uint8_t>(udx >> 8);
-        report[3] = static_cast<uint8_t>(udy & 0xFF);
-        report[4] = static_cast<uint8_t>(udy >> 8);
+        report[0] = buttons_;
+        report[1] = static_cast<uint8_t>(dx);
+        report[2] = static_cast<uint8_t>(dx >> 8);
+        report[3] = static_cast<uint8_t>(dy);
+        report[4] = static_cast<uint8_t>(dy >> 8);
         report[5] = static_cast<uint8_t>(wheel);
-        usbd_ep_write_packet(usbd_, HID_EP_IN, report, sizeof(report));
+
+        // 0 means that the previous report is still waiting for the host.
+        if (usbd_ep_write_packet(usbd_, HID_EP_IN, report, sizeof(report)) == 0)
+            return;
+
+        sent_buttons_ = buttons_;
+        dx_    -= dx;
+        dy_    -= dy;
+        wheel_ -= wheel;
     }
 } // namespace services
