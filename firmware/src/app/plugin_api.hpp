@@ -22,7 +22,7 @@ namespace app {
         bool     leds_used = false;
         uint32_t leds[3]   = {};    // 0xRRGGBB
         bool     dpi_used  = false;
-        uint8_t  dpi       = 0;
+        uint32_t dpi       = 0;
     };
 
     extern Input  g_input;

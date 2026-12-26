@@ -45,9 +45,9 @@ namespace app {
             g_output.leds[led] = rgb;
         }
 
-        void set_dpi(uint32_t code) {
+        void set_dpi(uint32_t dpi) {
             g_output.dpi_used = true;
-            g_output.dpi      = static_cast<uint8_t>(code);
+            g_output.dpi      = dpi;
         }
 
 #define ENTRY(ret, name, args) \

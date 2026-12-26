@@ -18,7 +18,7 @@
     F(void,     set_wheel,   (int32_t ticks)) \
     F(uint32_t, ms,          (void)) \
     F(void,     set_led,     (uint32_t led, uint32_t rgb)) \
-    F(void,     set_dpi,     (uint32_t code))
+    F(void,     set_dpi,     (uint32_t dpi))
 
 enum {
     LEFT    = 1,

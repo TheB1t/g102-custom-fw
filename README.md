@@ -78,7 +78,7 @@ void tick(void) {
 | `set_buttons`, `set_motion`, `set_wheel` | replace this input |
 | `ms` | time since start |
 | `set_led(led, rgb)` | LED 0 to 2, color `0xRRGGBB` |
-| `set_dpi(code)` | raw sensor value, the start value is `0x08` |
+| `set_dpi(dpi)` | 50 to 8000 in steps of 50, the start value is 400 |
 
 On Linux, give your user access to the mouse once and plug it in again:
 

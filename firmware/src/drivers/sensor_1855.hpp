@@ -4,6 +4,7 @@
 // Driver for the "1855" optical sensor. The protocol is in docs/SENSOR_1855.md.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include "sensor_frames.h"
 
@@ -81,11 +82,14 @@ namespace drivers {
                 return true;
             }
 
-            // Raw register value. The scale is not linear.
-            void set_dpi(uint8_t code) {
+            // 50..8000 in steps of 50.
+            void set_dpi(uint32_t dpi) {
+                dpi = std::clamp<uint32_t>(dpi, 50, 8000);
+                uint8_t code = static_cast<uint8_t>(dpi / 50 - 1);
+
                 // Sends the whole 0x20-0x24 block from the init sequence again. In early
                 // tests separate writes to 0x20 and 0x24 changed only X.
-                const uint8_t dpi[] = {
+                const uint8_t block[] = {
                     0x20, code,     // X
                     0x21, 0xFA,
                     0x22, 0xC8,
@@ -93,7 +97,7 @@ namespace drivers {
                     0x24, code,     // Y
                 };
                 const uint8_t commit[] = { 0x02, 0x80 };
-                spi_.frame(dpi,    nullptr, sizeof(dpi));
+                spi_.frame(block,  nullptr, sizeof(block));
                 spi_.frame(commit, nullptr, sizeof(commit));
             }
 
@@ -110,7 +114,7 @@ namespace drivers {
 
             static constexpr uint32_t kVccSettleMs = 100;
             static constexpr uint32_t kPassGapMs   = 166;
-            static constexpr uint8_t  kStartupDpi  = 0x08;
+            static constexpr uint32_t kStartupDpi  = 400;
 
             static int16_t sign_extend_12(uint16_t v) {
                 return static_cast<int16_t>((v & 0x0800) ? (v | 0xF000) : v);

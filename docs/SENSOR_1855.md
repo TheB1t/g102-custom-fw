@@ -58,7 +58,7 @@ Known registers:
 | `0x07` | high 4 bits of dx and dy | mouse |
 | `0x0A` | reads `0xAA`, handy as an "is it alive" check | capture |
 | `0x0A` | writing `0x48` probably resets the sensor, see Init sequence | capture, guess |
-| `0x20`, `0x24` | DPI for X (forward/back) and Y (left/right), which is which is not proven | capture, guess |
+| `0x20`, `0x24` | DPI / 50 - 1 for X (forward/back) and Y (left/right), which is which is not proven | capture, guess |
 | `0x2A`-`0x2F` | access to internal memory, see below | capture |
 | `0x30`-`0x36` | trim values, see below | capture |
 | `0x40`, `0x43`, `0x4A`, `0x4B`, `0x76` | reading of trim words, see below | capture |
@@ -103,9 +103,9 @@ nothing after it (capture). In early tests two separate transactions for `0x20` 
 `0x24` changed only X, so this firmware also rewrites `0x21`-`0x23` and sends
 `02 80`. That works, but is probably not needed.
 
-The DPI scale is not linear. The same hand movement gave about 257 counts at
-`0x08` and about 12277 at `0x50` (early). This firmware starts with `0x08`. The
-init value `0x1F` is already quite fast.
+DPI is (value + 1) * 50, like in Logitech HERO (guess). The init value `0x1F` is then
+1600, and `0x07` is 400, the default of the stock firmware on this mouse. The maximum of
+8000 is `0x9F`. This firmware starts with 400.
 
 ## Init sequence
 
