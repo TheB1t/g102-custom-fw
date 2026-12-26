@@ -48,7 +48,7 @@ namespace {
         0x00, 0x00, 0xFF,
     };
 
-    // Hold DPI this long to reboot into DFU.
+    // Hold only DPI this long to reboot into DFU.
     constexpr uint32_t DPI_HOLD_MS = 3000u;
 
     Leds g_leds;
@@ -91,8 +91,9 @@ int main() {
     spi.init(SPI_CR1_BAUDRATE_FPCLK_DIV_32);   // 1.5 MHz
     sensor.init_start(platform::now_ms());
 
-    uint32_t dpi_pressed_since = 0;
-    bool     dpi_was_pressed   = false;
+    uint32_t dpi_alone_since = platform::now_ms();
+    uint8_t  last_buttons    = 0;
+    uint8_t  combo_buttons   = 0;   // pressed while DPI was held
 
     while (true) {
         uint32_t now = platform::now_ms();
@@ -102,8 +103,20 @@ int main() {
         sensor.init_tick(now);
         lighting.tick(now);
 
-        usb.set_buttons(MouseButtons::read());
-        usb.add_wheel(wheel.consume_ticks());
+        bool    dpi     = DpiButton::read();
+        uint8_t buttons = MouseButtons::read();
+        int8_t  ticks   = wheel.consume_ticks();
+
+        // DPI is a modifier: the host does not see the wheel and the buttons that are used
+        // with it. Such a button stays hidden until it is released.
+        if (dpi)
+            combo_buttons |= buttons & ~last_buttons;
+        combo_buttons &= buttons;
+        last_buttons   = buttons;
+
+        usb.set_buttons(buttons & ~combo_buttons);
+        if (!dpi)
+            usb.add_wheel(ticks);
 
         int16_t sx = 0, sy = 0;
         if (sensor.ready())
@@ -111,12 +124,9 @@ int main() {
         // The sensor is rotated by 90 degrees, see docs/G102_BOARD.md.
         usb.add_motion(sy, static_cast<int16_t>(-sx));
 
-        bool dpi = DpiButton::read();
-        if (dpi && !dpi_was_pressed)
-            dpi_pressed_since = now;
-        if (dpi && (now - dpi_pressed_since) >= DPI_HOLD_MS)
+        if (!dpi || combo_buttons != 0 || ticks != 0)
+            dpi_alone_since = now;
+        if (now - dpi_alone_since >= DPI_HOLD_MS)
             reboot_to_bootloader();
-
-        dpi_was_pressed = dpi;
     }
 }

@@ -22,7 +22,11 @@ Known issues:
 - Sensor trim values are copied from my mouse. They should be read from the
   sensor at boot.
 
-Not done yet: changing DPI with the DPI button, saved colors, scroll acceleration.
+While DPI is held, the other buttons and the wheel do not reach the host. They are
+for combinations.
+
+Not done yet: the combinations, changing DPI with the DPI button, saved colors,
+scroll acceleration.
 
 ## Build
 
