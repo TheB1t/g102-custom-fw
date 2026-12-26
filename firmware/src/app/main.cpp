@@ -51,6 +51,13 @@ namespace {
         0x00, 0x00, 0xFF,
     };
 
+    // A click of DPI takes the next step. The sensor starts with the first one.
+    constexpr uint32_t DPI_STEPS[] = { 400, 800, 1600, 3200 };
+
+    // Shorter presses are contact bounce.
+    constexpr uint32_t DPI_CLICK_MIN_MS = 20u;
+    constexpr uint32_t DPI_CLICK_MAX_MS = 500u;
+
     // Hold only DPI this long to reboot into DFU.
     constexpr uint32_t DPI_HOLD_MS = 3000u;
 
@@ -121,11 +128,14 @@ int main() {
     spi.init(SPI_CR1_BAUDRATE_FPCLK_DIV_32);   // 1.5 MHz
     sensor.init_start(platform::now_ms());
 
-    uint32_t dpi_alone_since = platform::now_ms();
-    uint8_t  last_buttons    = 0;
-    uint8_t  combo_buttons   = 0;   // pressed while DPI was held
-    uint32_t allowed_since   = 0;
-    uint32_t last_step       = 0;
+    uint32_t dpi_since     = 0;
+    bool     last_dpi      = false;
+    bool     dpi_alone     = false;     // nothing else was used since DPI was pressed
+    uint8_t  dpi_step      = 0;
+    uint8_t  last_buttons  = 0;
+    uint8_t  combo_buttons = 0;         // pressed while DPI was held
+    uint32_t allowed_since = 0;
+    uint32_t last_step     = 0;
 
     plugin.start();
 
@@ -191,9 +201,22 @@ int main() {
         else
             lighting.tick(now);
 
-        if (!dpi || combo_buttons != 0 || ticks != 0)
-            dpi_alone_since = now;
-        if (now - dpi_alone_since >= DPI_HOLD_MS)
+        if (dpi && !last_dpi) {
+            dpi_since = now;
+            dpi_alone = true;
+        }
+        if (combo_buttons != 0 || ticks != 0)
+            dpi_alone = false;
+
+        uint32_t dpi_ms = now - dpi_since;
+        bool     click  = !dpi && last_dpi && dpi_alone &&
+                          dpi_ms >= DPI_CLICK_MIN_MS && dpi_ms < DPI_CLICK_MAX_MS;
+        if (click && sensor.ready()) {
+            dpi_step = (dpi_step + 1) % (sizeof(DPI_STEPS) / sizeof(DPI_STEPS[0]));
+            sensor.set_dpi(DPI_STEPS[dpi_step]);
+        }
+        if (dpi && dpi_alone && dpi_ms >= DPI_HOLD_MS)
             reboot_to_bootloader();
+        last_dpi = dpi;
     }
 }

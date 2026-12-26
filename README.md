@@ -23,7 +23,9 @@ Known issues:
 - Sensor trim values are copied from my mouse. They should be read from the
   sensor at boot.
 
-Not done yet: changing DPI with the DPI button, saved colors, scroll acceleration.
+A click of the DPI button switches between 400, 800, 1600 and 3200 DPI.
+
+Not done yet: saved DPI and colors, scroll acceleration.
 
 ## Build
 
