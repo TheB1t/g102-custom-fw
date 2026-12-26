@@ -104,18 +104,21 @@ namespace services {
             sizeof(hid_function),   // extralen
         };
 
-        const struct usb_interface ifaces[] = {{
-            nullptr,  // cur_altsetting
-            1,        // num_altsetting
-            nullptr,  // iface_assoc
-            &iface,   // altsetting
-        }};
+        const struct usb_interface ifaces[] = {
+            {
+                nullptr,  // cur_altsetting
+                1,        // num_altsetting
+                nullptr,  // iface_assoc
+                &iface,   // altsetting
+            },
+            { nullptr, 1, nullptr, &PluginDfu::kDescriptor },
+        };
 
         const struct usb_config_descriptor cfg_desc = {
             .bLength             = USB_DT_CONFIGURATION_SIZE,
             .bDescriptorType     = USB_DT_CONFIGURATION,
             .wTotalLength        = 0,
-            .bNumInterfaces      = 1,
+            .bNumInterfaces      = 2,
             .bConfigurationValue = 1,
             .iConfiguration      = 0,
             .bmAttributes        = 0xA0,   // bus powered, remote wakeup
@@ -135,11 +138,20 @@ namespace services {
         if (req->bmRequestType != 0x81 ||
             req->bRequest      != USB_REQ_GET_DESCRIPTOR ||
             req->wValue        != 0x2200) {   // HID report descriptor
-            return USBD_REQ_NOTSUPP;
+            return USBD_REQ_NEXT_CALLBACK;
         }
         *buf = const_cast<uint8_t*>(hid_report_descriptor);
         *len = sizeof(hid_report_descriptor);
         return USBD_REQ_HANDLED;
+    }
+
+    enum usbd_request_return_codes
+    UsbHidMouse::dfu_request_thunk(usbd_device*,
+                                   struct usb_setup_data* req,
+                                   uint8_t** buf, uint16_t* len,
+                                   void (**)(usbd_device*, struct usb_setup_data*))
+    {
+        return instance_->dfu_.request(*req, buf, len);
     }
 
     void UsbHidMouse::set_config_thunk(usbd_device* dev, uint16_t) {
@@ -150,6 +162,11 @@ namespace services {
             USB_REQ_TYPE_STANDARD | USB_REQ_TYPE_INTERFACE,
             USB_REQ_TYPE_TYPE     | USB_REQ_TYPE_RECIPIENT,
             &UsbHidMouse::control_request_thunk);
+        usbd_register_control_callback(
+            dev,
+            USB_REQ_TYPE_CLASS | USB_REQ_TYPE_INTERFACE,
+            USB_REQ_TYPE_TYPE  | USB_REQ_TYPE_RECIPIENT,
+            &UsbHidMouse::dfu_request_thunk);
         if (instance_)
             instance_->configured_ = true;
     }
@@ -178,7 +195,7 @@ namespace services {
             send_report();
     }
 
-    void UsbHidMouse::add_motion(int16_t dx, int16_t dy) {
+    void UsbHidMouse::add_motion(int32_t dx, int32_t dy) {
         if (suspended_)
             return;
 
@@ -186,7 +203,7 @@ namespace services {
         dy_ += dy;
     }
 
-    void UsbHidMouse::add_wheel(int8_t ticks) {
+    void UsbHidMouse::add_wheel(int32_t ticks) {
         if (!suspended_)
             wheel_ += ticks;
     }
@@ -197,7 +214,7 @@ namespace services {
 
         int32_t dx    = std::clamp<int32_t>(dx_, -INT16_MAX, INT16_MAX);
         int32_t dy    = std::clamp<int32_t>(dy_, -INT16_MAX, INT16_MAX);
-        int32_t  wheel = std::clamp<int32_t>(wheel_, -INT8_MAX, INT8_MAX);
+        int32_t wheel = std::clamp<int32_t>(wheel_, -INT8_MAX, INT8_MAX);
 
         uint8_t report[HID_REPORT_SIZE];
         report[0] = buttons_;

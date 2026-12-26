@@ -5,3 +5,9 @@ If:
   PathMatch: (bootloader|uDFU)/.*
 CompileFlags:
   CompilationDatabase: .pio/compiledb/bootloader
+---
+If:
+  PathMatch: plugins/.*
+CompileFlags:
+  CompilationDatabase: None
+  Add: [--target=wasm32]

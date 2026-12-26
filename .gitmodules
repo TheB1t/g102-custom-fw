@@ -1,3 +1,6 @@
 [submodule "uDFU"]
 	path = uDFU
 	url = https://github.com/TheB1t/uDFU
+[submodule "w2c2"]
+	path = w2c2
+	url = https://github.com/turbolent/w2c2

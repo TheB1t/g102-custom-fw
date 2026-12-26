@@ -54,8 +54,10 @@ Not used by the firmware: PA0, PA1, PA5, PA10, PB2, PB10, PB11.
 | Address | Size | What |
 | --- | --- | --- |
 | `0x08000000` | 16 KB | bootloader |
-| `0x08004000` | 108 KB | firmware |
+| `0x08004000` | 100 KB | firmware |
+| `0x0801D000` | 8 KB | plugin |
 | `0x0801F000` | 4 KB | reserved for settings, two pages |
+| `0x20000100` | 1 KB | data of the plugin |
 | `0x20003FFC` | 4 B | DFU request |
 
 To get into DFU, the firmware writes `0xB007F00D` to the last word of SRAM and

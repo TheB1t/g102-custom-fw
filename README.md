@@ -15,6 +15,7 @@ Built on libopencm3.
 | Optical sensor: motion and DPI | works |
 | RGB: 3 LEDs, 10-bit BCM at about 195 Hz, breathing effect | works |
 | USB DFU bootloader | uDFU |
+| Plugins | tested in an emulator |
 | Settings in flash | written, not used yet |
 
 Known issues:
@@ -22,11 +23,7 @@ Known issues:
 - Sensor trim values are copied from my mouse. They should be read from the
   sensor at boot.
 
-While DPI is held, the other buttons and the wheel do not reach the host. They are
-for combinations.
-
-Not done yet: the combinations, changing DPI with the DPI button, saved colors,
-scroll acceleration.
+Not done yet: changing DPI with the DPI button, saved colors, scroll acceleration.
 
 ## Build
 
@@ -59,6 +56,55 @@ To leave DFU without flashing, press the forward side button.
 
 The bootloader reports plain DFU 1.1. With ST's version number `dfu-util` sends
 ST-specific requests and fails with `LIBUSB_ERROR_PIPE`.
+
+## Plugins
+
+A plugin changes the input before it goes to the computer, and can drive the LEDs. The
+mouse holds one plugin and calls its `tick()` once per millisecond:
+
+```c
+#include "mouse.h"
+
+// Double speed while the forward button is held.
+void tick(void) {
+    if (buttons() & FORWARD)
+        set_motion(dx() * 2, dy() * 2);
+}
+```
+
+| Function | What |
+| --- | --- |
+| `buttons`, `dx`, `dy`, `wheel` | input since the last `tick()` |
+| `set_buttons`, `set_motion`, `set_wheel` | replace this input |
+| `ms` | time since start |
+| `set_led(led, rgb)` | LED 0 to 2, color `0xRRGGBB` |
+| `set_dpi(code)` | raw sensor value, the start value is `0x08` |
+
+On Linux, give your user access to the mouse once and plug it in again:
+
+```bash
+echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c092", TAG+="uaccess"' |
+    sudo tee /etc/udev/rules.d/60-g102.rules
+sudo udevadm control --reload
+```
+
+To load a plugin:
+
+1. Run `./scripts/flash_plugin.sh plugins/scroll.c`. It needs `clang`, `lld`, `cmake` and
+   `dfu-util`.
+2. Hold DPI, press back and forward. The LEDs blink, and for 30 seconds the mouse accepts
+   one plugin.
+
+DPI and the wheel button remove the plugin. While DPI is held, the other buttons and the
+wheel stay in the mouse.
+
+The script takes `.wasm` files too, so a plugin can be in any language that compiles to
+WASM. It imports functions from the module `mouse` and exports `tick`. The memory is 512
+bytes with the stack.
+
+[w2c2](https://github.com/turbolent/w2c2) turns WASM into C with checks, and GCC builds it
+for a fixed address. A plugin stops until the next start of the mouse if it leaves its
+memory, makes more than 1000 passes through loops in one `tick()` or recurses too deep.
 
 ## Boot
 
@@ -93,6 +139,7 @@ endorsed by or connected to Logitech.
   reproducibility only.
 - The mouse uses Logitech's VID/PID (`046D:C092`) so that it looks like the stock
   one. It is not a USB-IF certified product. Personal and research use only.
+- Plugins contain code of [w2c2](https://github.com/turbolent/w2c2) (MIT).
 - Links against [libopencm3](https://libopencm3.org/) (LGPL-3.0-or-later).
 
 "Logitech", "G102", "G203" and "LIGHTSYNC" are trademarks of Logitech
